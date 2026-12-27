@@ -21,6 +21,7 @@ require_once __DIR__ . '/sales.php';
 require_once __DIR__ . '/returns.php';
 require_once __DIR__ . '/finance.php';
 require_once __DIR__ . '/expenses.php';
+require_once __DIR__ . '/bank_statements.php';
 require_once __DIR__ . '/marketplace.php';
 require_once __DIR__ . '/marketplace_formats.php';
 require_once __DIR__ . '/marketplace_finance.php';

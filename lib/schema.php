@@ -1261,6 +1261,38 @@ function schema_statements(): array
             CHECK (opening_balance_minor >= 0)
         )",
 
+        "CREATE TABLE IF NOT EXISTS bank_statement_batches (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            number      TEXT NOT NULL UNIQUE,
+            account_id  INTEGER NOT NULL REFERENCES finance_accounts(id),
+            bank        TEXT NOT NULL,
+            file_name   TEXT NOT NULL,
+            status      TEXT NOT NULL DEFAULT 'STAGING',
+            created_by  INTEGER REFERENCES users(id),
+            created_at  TEXT NOT NULL,
+            updated_at  TEXT,
+            CHECK (bank IN ('BRI', 'BCA', 'OTHER')),
+            CHECK (status IN ('STAGING', 'IMPORTED', 'CANCELLED'))
+        )",
+        "CREATE TABLE IF NOT EXISTS bank_statement_rows (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id         INTEGER NOT NULL REFERENCES bank_statement_batches(id),
+            row_no           INTEGER NOT NULL,
+            transaction_date TEXT NOT NULL,
+            description      TEXT,
+            debit_minor      INTEGER NOT NULL DEFAULT 0,
+            credit_minor     INTEGER NOT NULL DEFAULT 0,
+            balance_minor    INTEGER,
+            reference        TEXT,
+            row_hash         TEXT NOT NULL,
+            status           TEXT NOT NULL DEFAULT 'STAGING',
+            finance_tx_id    INTEGER REFERENCES finance_transactions(id),
+            CHECK (status IN ('STAGING', 'POSTED', 'SKIPPED')),
+            UNIQUE (batch_id, row_hash)
+        )",
+        "CREATE INDEX IF NOT EXISTS idx_bank_statement_rows_batch ON bank_statement_rows(batch_id)",
+        "CREATE INDEX IF NOT EXISTS idx_bank_statement_rows_hash ON bank_statement_rows(row_hash)",
+
         // Engine uang: satu baris = satu pergerakan kas nyata. Minor unit (sen).
         "CREATE TABLE IF NOT EXISTS finance_transactions (
             id              INTEGER PRIMARY KEY AUTOINCREMENT,

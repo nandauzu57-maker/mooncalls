@@ -66,7 +66,21 @@ if (is_post()) {
             flash('success', 'Penyesuaian ' . $result['number'] . ' tercatat.');
             $backTo();
         }
-    } catch (FinanceException $e) {
+
+        if ($action === 'bank_statement_upload') {
+            require_permission('finance.cash', 'CREATE');
+            $result = bank_statement_upload($_FILES['statement_file'] ?? [], input_int('statement_account_id'));
+            flash('success', 'Mutasi BRI dibaca: ' . $result['rows'] . ' baris (' . $result['number'] . '). Periksa pratinjau sebelum posting.');
+            $backTo(['statement_batch' => $result['id']]);
+        }
+
+        if ($action === 'bank_statement_confirm') {
+            require_permission('finance.cash', 'CREATE');
+            $result = bank_statement_confirm(input_int('statement_batch_id'));
+            flash('success', $result['posted'] . ' transaksi mutasi dicatat ke Kas & Bank.');
+            $backTo();
+        }
+    } catch (FinanceException | BankStatementException $e) {
         flash('error', $e->getMessage());
         $backTo();
     } catch (Throwable $e) {
@@ -88,6 +102,10 @@ if ($from > $to) {
 
 $cash = finance_cash_summary();
 $accountOptions = finance_account_options();
+$statementBatchId = (int) input('statement_batch', '0');
+$statementBatch = $statementBatchId > 0 ? bank_statement_batch_find($statementBatchId) : null;
+$statementRows = $statementBatch ? bank_statement_batch_rows($statementBatchId) : [];
+$statementBatches = bank_statement_batches(10);
 
 $filters = [
     'q' => filter_value('q'),
@@ -359,6 +377,91 @@ layout_app_start($pageTitle, $pageSubtitle);
             <a href="<?= e(url('finance.income')) ?>">Buka Pemasukan</a> untuk mencatatnya.</div>
     </div>
 <?php endif; ?>
+
+<section class="panel" style="margin-top:18px;">
+    <div class="panel__head">
+        <div>
+            <div class="panel__title">Impor mutasi rekening BRI</div>
+            <div class="panel__sub">BRI e-Statement CSV · pratinjau sebelum dicatat ke Kas & Bank</div>
+        </div>
+    </div>
+    <div class="panel__body stack">
+        <form method="post" action="<?= e(url('finance.cash')) ?>" enctype="multipart/form-data" class="form-grid">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="bank_statement_upload">
+            <div class="field">
+                <label for="statement-account">Akun bank tujuan</label>
+                <select class="select" id="statement-account" name="statement_account_id" required>
+                    <?php foreach ($accountOptions as $id => $label):
+                        $account = finance_account_find((int) $id);
+                        if (!$account || (string) $account['type'] !== 'BANK') continue; ?>
+                        <option value="<?= (int) $id ?>"><?= e($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="field">
+                <label for="statement-file">CSV e-Statement BRI</label>
+                <input class="input" id="statement-file" type="file" name="statement_file" accept=".csv,text/csv" required>
+            </div>
+            <button class="btn btn--primary" type="submit">Unggah &amp; pratinjau</button>
+        </form>
+
+        <?php if ($statementBatch): ?>
+            <div class="divider"></div>
+            <div class="panel__title">Pratinjau <?= e((string) $statementBatch['number']) ?>
+                · <?= e((string) $statementBatch['account_name']) ?></div>
+            <div class="table-wrap">
+                <table class="table table--compact">
+                    <thead><tr><th>Tanggal</th><th>Referensi</th><th>Keterangan</th>
+                        <th class="cell-actions">Masuk</th><th class="cell-actions">Keluar</th><th class="cell-actions">Saldo</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($statementRows as $row): ?>
+                        <tr>
+                            <td class="small"><?= e(fmt_date((string) $row['transaction_date'])) ?></td>
+                            <td class="small"><code><?= e((string) $row['reference']) ?></code></td>
+                            <td class="small"><?= e((string) $row['description']) ?></td>
+                            <td class="cell-actions small"><?= (int) $row['credit_minor'] > 0 ? e(fmt_minor((int) $row['credit_minor'])) : '—' ?></td>
+                            <td class="cell-actions small"><?= (int) $row['debit_minor'] > 0 ? e(fmt_minor((int) $row['debit_minor'])) : '—' ?></td>
+                            <td class="cell-actions small"><?= e(fmt_minor((int) $row['balance_minor'])) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php if ($statementBatch['status'] === 'STAGING'): ?>
+                <form method="post" action="<?= e(url('finance.cash')) ?>">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="bank_statement_confirm">
+                    <input type="hidden" name="statement_batch_id" value="<?= (int) $statementBatch['id'] ?>">
+                    <button class="btn btn--primary" type="submit"
+                            data-confirm="Catat seluruh baris mutasi ini sebagai transaksi Kas & Bank?">Konfirmasi &amp; posting</button>
+                </form>
+            <?php endif; ?>
+        <?php endif; ?>
+
+        <?php if ($statementBatches): ?>
+            <div class="divider"></div>
+            <div class="panel__sub">Batch mutasi terakhir</div>
+            <div class="table-wrap">
+                <table class="table table--compact">
+                    <thead><tr><th>Nomor</th><th>Bank</th><th>Akun</th><th>File</th><th>Baris</th><th>Status</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($statementBatches as $batch): ?>
+                        <tr>
+                            <td><a href="<?= e(url('finance.cash', ['statement_batch' => (int) $batch['id']])) ?>"><code><?= e((string) $batch['number']) ?></code></a></td>
+                            <td><?= e((string) $batch['bank']) ?></td>
+                            <td><?= e((string) $batch['account_name']) ?></td>
+                            <td class="small"><?= e((string) $batch['file_name']) ?></td>
+                            <td class="cell-actions"><?= (int) $batch['rows_count'] ?></td>
+                            <td><?= e((string) $batch['status']) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </div>
+</section>
 
 <section class="panel" style="margin-top:18px;">
     <div class="panel__head">
