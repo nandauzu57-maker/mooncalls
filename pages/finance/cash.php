@@ -85,6 +85,13 @@ if (is_post()) {
             flash('success', $result['posted'] . ' transaksi mutasi dicatat ke Kas & Bank.');
             $backTo();
         }
+
+        if ($action === 'bank_statement_cancel') {
+            require_permission('finance.cash', 'CREATE');
+            bank_statement_cancel_staging(input_int('statement_batch_id'));
+            flash('success', 'Batch mutasi STAGING dihapus.');
+            $backTo();
+        }
     } catch (FinanceException | BankStatementException $e) {
         flash('error', $e->getMessage());
         $backTo();
@@ -446,12 +453,19 @@ layout_app_start($pageTitle, $pageSubtitle);
                 </table>
             </div>
             <?php if ($statementBatch['status'] === 'STAGING'): ?>
-                <form method="post" action="<?= e(url('finance.cash')) ?>">
+                <form method="post" action="<?= e(url('finance.cash')) ?>" class="inline-form">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="bank_statement_confirm">
                     <input type="hidden" name="statement_batch_id" value="<?= (int) $statementBatch['id'] ?>">
                     <button class="btn btn--primary" type="submit"
                             data-confirm="Catat seluruh baris mutasi ini sebagai transaksi Kas & Bank?">Konfirmasi &amp; posting</button>
+                </form>
+                <form method="post" action="<?= e(url('finance.cash')) ?>" class="inline-form">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="bank_statement_cancel">
+                    <input type="hidden" name="statement_batch_id" value="<?= (int) $statementBatch['id'] ?>">
+                    <button class="btn btn--danger" type="submit"
+                            data-confirm="Hapus batch mutasi STAGING ini beserta seluruh barisnya?">Hapus batch STAGING</button>
                 </form>
             <?php endif; ?>
         <?php endif; ?>

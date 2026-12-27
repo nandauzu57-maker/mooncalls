@@ -232,3 +232,20 @@ function bank_statement_batches(int $limit = 20): array
           ORDER BY b.created_at DESC, b.id DESC LIMIT " . max(1, min(100, $limit))
     );
 }
+
+function bank_statement_cancel_staging(int $batchId): void
+{
+    db_transaction(function (PDO $pdo) use ($batchId): void {
+        $batch = $pdo->prepare("SELECT status FROM bank_statement_batches WHERE id = :id");
+        $batch->execute([':id' => $batchId]);
+        $status = $batch->fetchColumn();
+        if ($status === false) throw new BankStatementException('Batch mutasi tidak ditemukan.');
+        if ($status !== 'STAGING') {
+            throw new BankStatementException('Hanya batch STAGING yang belum diposting yang dapat dihapus.');
+        }
+        $pdo->prepare("DELETE FROM bank_statement_rows WHERE batch_id = :id")
+            ->execute([':id' => $batchId]);
+        $pdo->prepare("DELETE FROM bank_statement_batches WHERE id = :id")
+            ->execute([':id' => $batchId]);
+    });
+}
