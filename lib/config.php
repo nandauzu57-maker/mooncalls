@@ -61,7 +61,10 @@ function data_dir(): string
     // terbentuk DI DALAM folder aplikasi (bisa terunduh lewat web).
     $env = getenv('MOONCALLS_NEXT_DATA_DIR');
     if (is_string($env) && $env !== '') {
-        if (str_starts_with($env, '/')) {
+        $absoluteUnix = str_starts_with($env, '/');
+        $absoluteWindows = preg_match('/^[A-Za-z]:[\\\\\\/]/', $env) === 1;
+        $absoluteUnc = str_starts_with($env, '\\\\');
+        if ($absoluteUnix || $absoluteWindows || $absoluteUnc) {
             $candidates[] = $env;
         } else {
             error_log('[MOONCALLS NEXT] MOONCALLS_NEXT_DATA_DIR diabaikan (harus path absolut): ' . $env);

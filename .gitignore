@@ -1,0 +1,13 @@
+next.sqlite
+next.sqlite-*
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+!.env.example
+next-data/
+data/
+sessions/
+__pycache__/
+.phpunit.cache/
+*.log
