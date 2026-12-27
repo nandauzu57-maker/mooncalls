@@ -296,6 +296,23 @@ function schema_statements(): array
             UNIQUE (product_id, seq)
         )",
 
+        "CREATE TABLE IF NOT EXISTS production_batch_costs (
+            id                INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id          INTEGER NOT NULL REFERENCES production_batches(id) ON DELETE CASCADE,
+            material_minor    INTEGER NOT NULL DEFAULT 0,
+            labor_minor       INTEGER NOT NULL DEFAULT 0,
+            overhead_minor    INTEGER NOT NULL DEFAULT 0,
+            shipping_minor    INTEGER NOT NULL DEFAULT 0,
+            other_minor       INTEGER NOT NULL DEFAULT 0,
+            note              TEXT,
+            created_by        INTEGER REFERENCES users(id),
+            created_at        TEXT NOT NULL,
+            updated_at        TEXT NOT NULL,
+            UNIQUE (batch_id),
+            CHECK (material_minor >= 0 AND labor_minor >= 0 AND overhead_minor >= 0
+                   AND shipping_minor >= 0 AND other_minor >= 0)
+        )",
+
         "CREATE TABLE IF NOT EXISTS production_batch_targets (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             batch_id   INTEGER NOT NULL REFERENCES production_batches(id) ON DELETE CASCADE,

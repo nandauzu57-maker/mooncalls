@@ -782,6 +782,44 @@ function production_overview(): array
     ];
 }
 
+/** Simpan biaya batch untuk kalkulasi HPP otomatis. */
+function production_batch_cost_save(int $batchId, array $input): void
+{
+    $batch = db_one("SELECT id, status FROM production_batches WHERE id = :id", [':id' => $batchId]);
+    if (!$batch) throw new ProductionException('Batch produksi tidak ditemukan.');
+    if ((string) $batch['status'] === 'COMPLETED') {
+        throw new ProductionException('Biaya batch yang sudah selesai terkunci.');
+    }
+    $fields = ['material', 'labor', 'overhead', 'shipping', 'other'];
+    $minor = [];
+    foreach ($fields as $field) {
+        $parsed = money_minor_parse((string) ($input[$field] ?? '0'), true);
+        if (!$parsed['ok']) throw new ProductionException('Biaya ' . $field . ' tidak valid.');
+        $minor[$field] = (int) $parsed['minor'];
+    }
+    $now = now();
+    $actor = current_user();
+    db()->prepare(
+        "INSERT INTO production_batch_costs
+         (batch_id, material_minor, labor_minor, overhead_minor, shipping_minor, other_minor, note, created_by, created_at, updated_at)
+         VALUES (:batch, :material, :labor, :overhead, :shipping, :other, :note, :by, :created, :updated)
+         ON CONFLICT(batch_id) DO UPDATE SET
+          material_minor=excluded.material_minor, labor_minor=excluded.labor_minor,
+          overhead_minor=excluded.overhead_minor, shipping_minor=excluded.shipping_minor,
+          other_minor=excluded.other_minor, note=excluded.note, updated_at=excluded.updated_at"
+    )->execute([
+        ':batch' => $batchId, ':material' => $minor['material'], ':labor' => $minor['labor'],
+        ':overhead' => $minor['overhead'], ':shipping' => $minor['shipping'], ':other' => $minor['other'],
+        ':note' => trim((string) ($input['note'] ?? '')) ?: null,
+        ':by' => $actor['id'] ?? null, ':created' => $now, ':updated' => $now,
+    ]);
+}
+
+function production_batch_cost_find(int $batchId): ?array
+{
+    return db_one("SELECT * FROM production_batch_costs WHERE batch_id = :id", [':id' => $batchId]);
+}
+
 /** Produk yang bisa dipakai membuat batch (punya minimal satu SKU). */
 function production_product_options(bool $activeOnly = true): array
 {

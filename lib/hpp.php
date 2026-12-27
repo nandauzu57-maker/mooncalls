@@ -345,6 +345,80 @@ function hpp_entry_create(array $input): int
         throw new HppException('Produk wajib dipilih dan harus terdaftar.');
     }
 
+    /** Post HPP otomatis dari biaya batch ke hpp_entries, satu entri per SKU bagus.
+     * Alokasi proporsional terhadap qty bagus tiap SKU. Hanya dipanggil untuk batch COMPLETED.
+     */
+    function hpp_post_automatic_batch_cost(int $batchId): array
+    {
+        $batch = db_one("SELECT id, code, product_id, status, completed_at FROM production_batches WHERE id = :id",
+            [':id' => $batchId]);
+        if (!$batch) throw new HppException('Batch produksi tidak ditemukan.');
+        if ((string) $batch['status'] !== 'COMPLETED') {
+            throw new HppException('HPP otomatis hanya dapat diposting untuk batch COMPLETED.');
+        }
+
+        $cost = db_one(
+            "SELECT material_minor, labor_minor, overhead_minor, shipping_minor, other_minor
+               FROM production_batch_costs WHERE batch_id = :id",
+            [':id' => $batchId]
+        );
+        if (!$cost) throw new HppException('Biaya batch belum diisi.');
+
+        $totalCost = array_sum([
+            (int) $cost['material_minor'], (int) $cost['labor_minor'], (int) $cost['overhead_minor'],
+            (int) $cost['shipping_minor'], (int) $cost['other_minor'],
+        ]);
+        if ($totalCost <= 0) throw new HppException('Total biaya batch harus lebih dari 0.');
+
+        $items = db_all(
+            "SELECT i.sku_id, SUM(i.qty_good) AS qty_good
+               FROM production_receipt_items i
+               JOIN production_receipts r ON r.id = i.receipt_id
+              WHERE r.batch_id = :id
+              GROUP BY i.sku_id HAVING SUM(i.qty_good) > 0",
+            [':id' => $batchId]
+        );
+        $totalQty = array_sum(array_map(static fn(array $r): int => (int) $r['qty_good'], $items));
+        if ($totalQty <= 0) throw new HppException('Batch tidak memiliki qty bagus untuk alokasi.');
+
+        $result = db_transaction(function (PDO $pdo) use ($batch, $totalCost, $items, $totalQty): array {
+            $posted = [];
+            $used = 0;
+            $now = now();
+            $date = substr((string) ($batch['completed_at'] ?? hpp_today()), 0, 10);
+            $count = count($items);
+            foreach ($items as $index => $item) {
+                $qty = (int) $item['qty_good'];
+                $allocated = $index === $count - 1
+                    ? $totalCost - $used
+                    : (int) round(($totalCost * $qty) / $totalQty);
+                $used += $allocated;
+                $hppMinor = (int) round($allocated / $qty);
+                $sku = (int) $item['sku_id'];
+                $pdo->prepare(
+                    "INSERT INTO hpp_entries
+                     (scope, product_id, sku_id, batch_id, hpp_per_unit_minor, effective_date, note, created_by, created_at)
+                     VALUES ('BATCH', :product, :sku, :batch, :hpp, :date,
+                             :note, :by, :at)"
+                )->execute([
+                    ':product' => (int) $batch['product_id'], ':sku' => $sku,
+                    ':batch' => (int) $batch['id'], ':hpp' => $hppMinor,
+                    ':date' => $date,
+                    ':note' => 'HPP otomatis biaya batch ' . $batch['code'],
+                    ':by' => current_user()['id'] ?? null, ':at' => $now,
+                ]);
+                $posted[] = ['sku_id' => $sku, 'qty_good' => $qty,
+                    'allocated_cost_minor' => $allocated, 'hpp_minor' => $hppMinor];
+            }
+            return $posted;
+        });
+
+        audit_log('HPP_AUTO_BATCH_POSTED', 'production.hpp', (string) $batchId,
+            'Memposting HPP otomatis dari biaya batch ' . $batch['code']
+            . ' untuk ' . count($result) . ' SKU.');
+        return $result;
+    }
+
     if (!array_key_exists($scope, hpp_scopes())) {
         throw new HppException('Dasar HPP tidak dikenal (pilih per produk atau per batch).');
     }

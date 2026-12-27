@@ -90,7 +90,27 @@ if (is_post()) {
         if ($action === 'complete') {
             require_permission('production.batches', 'EDIT');
             production_batch_complete($batchId);
-            flash('success', 'Batch diselesaikan & terkunci. Hanya jumlah bagus yang layak jual.');
+            $hppPosted = false;
+            if (input('post_auto_hpp', '') === '1') {
+                $result = hpp_post_automatic_batch_cost($batchId);
+                $hppPosted = count($result) > 0;
+            }
+            flash('success', 'Batch diselesaikan & terkunci.'
+                . ($hppPosted ? ' HPP otomatis diposting per SKU.' : ''));
+            $backTo($keep);
+        }
+
+        if ($action === 'save_cost') {
+            require_permission('production.batches', 'EDIT');
+            production_batch_cost_save($batchId, [
+                'material' => (string) input('cost_material', ''),
+                'labor' => (string) input('cost_labor', ''),
+                'overhead' => (string) input('cost_overhead', ''),
+                'shipping' => (string) input('cost_shipping', ''),
+                'other' => (string) input('cost_other', ''),
+                'note' => (string) input('cost_note', ''),
+            ]);
+            flash('success', 'Biaya batch disimpan untuk perhitungan HPP otomatis.');
             $backTo($keep);
         }
 
@@ -484,6 +504,8 @@ layout_app_start($pageTitle, $pageSubtitle);
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="complete">
                         <input type="hidden" name="batch_id" value="<?= (int) $view['id'] ?>">
+                        <label class="small"><input type="checkbox" name="post_auto_hpp" value="1" checked>
+                            Posting HPP otomatis dari biaya batch</label>
                         <button class="btn btn--primary btn--sm" type="submit"
                                 data-confirm="Selesaikan batch ini? Setelah selesai, batch terkunci dan tidak bisa diubah lagi.">
                             <?= icon('check', 15) ?> Selesaikan &amp; kunci
@@ -547,6 +569,53 @@ layout_app_start($pageTitle, $pageSubtitle);
                     <div>Batch masih <strong>draf</strong>. Target per SKU masih bisa diubah.
                         Tekan <strong>Mulai produksi</strong> untuk mulai mencatat hasil.</div>
                 </div>
+            <?php endif; ?>
+
+            <?php $batchCost = production_batch_cost_find((int) $view['id']); ?>
+            <?php if (!$isDone): ?>
+                <section class="panel" style="margin-top:12px;">
+                    <div class="panel__head"><div>
+                        <div class="panel__title">Biaya batch untuk HPP otomatis</div>
+                        <div class="panel__sub">Total biaya dialokasikan proporsional terhadap qty bagus per SKU.</div>
+                    </div></div>
+                    <div class="panel__body">
+                        <form method="post" action="<?= e(url('production.batches', ['view' => $view['id']])) ?>" class="form-grid">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="save_cost">
+                            <input type="hidden" name="batch_id" value="<?= (int) $view['id'] ?>">
+                            <?php
+                            $costFields = [
+                                'cost_material' => 'material_minor',
+                                'cost_labor' => 'labor_minor',
+                                'cost_overhead' => 'overhead_minor',
+                                'cost_shipping' => 'shipping_minor',
+                                'cost_other' => 'other_minor',
+                            ];
+                            $costLabels = [
+                                'cost_material' => 'Bahan baku',
+                                'cost_labor' => 'Tenaga kerja',
+                                'cost_overhead' => 'Overhead',
+                                'cost_shipping' => 'Pengiriman bahan',
+                                'cost_other' => 'Biaya lain',
+                            ];
+                            foreach ($costFields as $field => $column):
+                                $minor = (int) (($batchCost[$column] ?? 0));
+                            ?>
+                                <div class="field">
+                                    <label for="<?= e($field) ?>"><?= e($costLabels[$field]) ?> (Rp)</label>
+                                    <input class="input" id="<?= e($field) ?>" name="<?= e($field) ?>" type="text"
+                                           value="<?= e((string) ($minor / 100)) ?>">
+                                </div>
+                            <?php endforeach; ?>
+                            <div class="field">
+                                <label for="cost-note">Catatan</label>
+                                <input class="input" id="cost-note" name="cost_note" type="text"
+                                       value="<?= e((string) ($batchCost['note'] ?? '')) ?>">
+                            </div>
+                            <button class="btn btn--primary" type="submit">Simpan biaya batch</button>
+                        </form>
+                    </div>
+                </section>
             <?php endif; ?>
 
             <div class="section-label">Target &amp; hasil per SKU</div>
