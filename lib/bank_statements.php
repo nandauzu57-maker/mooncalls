@@ -3,6 +3,32 @@ declare(strict_types=1);
 
 class BankStatementException extends RuntimeException {}
 
+function bank_statement_supported_banks(): array
+{
+    return [
+        'BRI' => ['label' => 'BRI', 'supported' => true],
+        'BCA' => ['label' => 'BCA', 'supported' => false],
+        'MANDIRI' => ['label' => 'Bank Mandiri', 'supported' => false],
+        'BNI' => ['label' => 'BNI', 'supported' => false],
+        'BSI' => ['label' => 'Bank Syariah Indonesia (BSI)', 'supported' => false],
+        'CIMB' => ['label' => 'CIMB Niaga', 'supported' => false],
+        'BTN' => ['label' => 'BTN', 'supported' => false],
+        'DANAMON' => ['label' => 'Danamon', 'supported' => false],
+        'PERMATA' => ['label' => 'Permata', 'supported' => false],
+        'OCBC' => ['label' => 'OCBC', 'supported' => false],
+        'PANIN' => ['label' => 'Panin', 'supported' => false],
+        'MAYBANK' => ['label' => 'Maybank', 'supported' => false],
+        'MEGA' => ['label' => 'Bank Mega', 'supported' => false],
+        'COMMONWEALTH' => ['label' => 'Commonwealth', 'supported' => false],
+        'DBS' => ['label' => 'DBS', 'supported' => false],
+        'UOB' => ['label' => 'UOB', 'supported' => false],
+        'HSBC' => ['label' => 'HSBC', 'supported' => false],
+        'JAGO' => ['label' => 'Bank Jago', 'supported' => false],
+        'SEABANK' => ['label' => 'SeaBank', 'supported' => false],
+        'NEO' => ['label' => 'Bank Neo Commerce', 'supported' => false],
+    ];
+}
+
 function bank_statement_parse_bri_csv(string $path): array
 {
     $handle = fopen($path, 'rb');
@@ -82,7 +108,7 @@ function bank_statement_amount_minor(string $raw): int
     return $negative ? -$minor : $minor;
 }
 
-function bank_statement_upload(array $file, int $accountId): array
+function bank_statement_upload(array $file, int $accountId, string $bank = 'BRI'): array
 {
     if ($accountId <= 0) throw new BankStatementException('Akun bank tujuan wajib dipilih.');
     $account = finance_account_find($accountId);
@@ -93,17 +119,24 @@ function bank_statement_upload(array $file, int $accountId): array
     if ($tmp === '' || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         throw new BankStatementException('File CSV wajib dipilih.');
     }
+    $banks = bank_statement_supported_banks();
+    $bank = strtoupper(trim($bank));
+    if (!isset($banks[$bank])) throw new BankStatementException('Bank tidak dikenali.');
+    if (empty($banks[$bank]['supported'])) {
+        throw new BankStatementException('Format e-Statement ' . $banks[$bank]['label']
+            . ' belum didukung. Saat ini baru BRI.');
+    }
     $rows = bank_statement_parse_bri_csv($tmp);
     $now = now();
     $number = 'BST-' . gmdate('YmdHis') . '-' . substr(hash('sha256', (string) microtime(true)), 0, 6);
 
-    return db_transaction(function (PDO $pdo) use ($number, $accountId, $file, $rows, $now): array {
+    return db_transaction(function (PDO $pdo) use ($number, $accountId, $bank, $file, $rows, $now): array {
         $pdo->prepare(
             "INSERT INTO bank_statement_batches
              (number, account_id, bank, file_name, status, created_by, created_at)
-             VALUES (:number, :account, 'BRI', :file, 'STAGING', :by, :at)"
+             VALUES (:number, :account, :bank, :file, 'STAGING', :by, :at)"
         )->execute([
-            ':number' => $number, ':account' => $accountId,
+            ':number' => $number, ':account' => $accountId, ':bank' => $bank,
             ':file' => (string) ($file['name'] ?? 'mutasi.csv'),
             ':by' => current_user()['id'] ?? null, ':at' => $now,
         ]);

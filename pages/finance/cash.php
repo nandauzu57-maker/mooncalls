@@ -69,8 +69,13 @@ if (is_post()) {
 
         if ($action === 'bank_statement_upload') {
             require_permission('finance.cash', 'CREATE');
-            $result = bank_statement_upload($_FILES['statement_file'] ?? [], input_int('statement_account_id'));
-            flash('success', 'Mutasi BRI dibaca: ' . $result['rows'] . ' baris (' . $result['number'] . '). Periksa pratinjau sebelum posting.');
+            $result = bank_statement_upload(
+                $_FILES['statement_file'] ?? [],
+                input_int('statement_account_id'),
+                (string) input('statement_bank', 'BRI')
+            );
+            flash('success', 'Mutasi ' . input('statement_bank', 'BRI') . ' dibaca: '
+                . $result['rows'] . ' baris (' . $result['number'] . '). Periksa pratinjau sebelum posting.');
             $backTo(['statement_batch' => $result['id']]);
         }
 
@@ -381,14 +386,26 @@ layout_app_start($pageTitle, $pageSubtitle);
 <section class="panel" style="margin-top:18px;">
     <div class="panel__head">
         <div>
-            <div class="panel__title">Impor mutasi rekening BRI</div>
-            <div class="panel__sub">BRI e-Statement CSV · pratinjau sebelum dicatat ke Kas & Bank</div>
+            <div class="panel__title">Impor mutasi rekening bank</div>
+            <div class="panel__sub">e-Statement CSV · bank lain dapat dipilih setelah formatnya ditambahkan</div>
         </div>
     </div>
     <div class="panel__body stack">
         <form method="post" action="<?= e(url('finance.cash')) ?>" enctype="multipart/form-data" class="form-grid">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="bank_statement_upload">
+            <div class="field">
+                <label for="statement-bank">Bank</label>
+                <select class="select" id="statement-bank" name="statement_bank" required>
+                    <?php foreach (bank_statement_supported_banks() as $code => $bank):
+                        $label = $bank['label'] . ($bank['supported'] ? '' : ' (belum didukung)');
+                    ?>
+                        <option value="<?= e($code) ?>" <?= $code === 'BRI' ? 'selected' : '' ?>
+                                <?= $bank['supported'] ? '' : 'disabled' ?>><?= e($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <span class="hint">Saat ini format mutasi otomatis baru tersedia untuk BRI.</span>
+            </div>
             <div class="field">
                 <label for="statement-account">Akun bank tujuan</label>
                 <select class="select" id="statement-account" name="statement_account_id" required>
@@ -400,7 +417,7 @@ layout_app_start($pageTitle, $pageSubtitle);
                 </select>
             </div>
             <div class="field">
-                <label for="statement-file">CSV e-Statement BRI</label>
+                <label for="statement-file">CSV e-Statement bank</label>
                 <input class="input" id="statement-file" type="file" name="statement_file" accept=".csv,text/csv" required>
             </div>
             <button class="btn btn--primary" type="submit">Unggah &amp; pratinjau</button>
