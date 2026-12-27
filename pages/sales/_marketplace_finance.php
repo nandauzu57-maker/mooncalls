@@ -384,6 +384,38 @@ $kindLabel = static function (?string $kind): string {
                 </div>
             </section>
         <?php endif; ?>
+
+    <?php if ($canFinPost && $isTikTok): ?>
+        <section class="panel" style="margin-top:18px;">
+            <div class="panel__head"><div>
+                <div class="panel__title">Impor laporan keuangan <?= e($channelLabel) ?></div>
+                <div class="panel__sub">Unggah workbook yang berisi Detail pesanan / Laporan / Riwayat penarikan /
+                    Penjelasan tentang biaya. Tidak ada data yang disimpan sebelum konfirmasi.</div>
+            </div></div>
+            <div class="panel__body">
+                <form method="post" action="<?= e(url($route)) ?>" enctype="multipart/form-data" class="stack" novalidate>
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="fin_upload">
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="fin-file-empty">File ekspor keuangan <?= e($channelLabel) ?> (XLSX) <span class="text-danger">*</span></label>
+                            <input class="input" type="file" id="fin-file-empty" name="finance_file"
+                                   accept=".xlsx,.csv" required>
+                            <span class="hint">Sheet dikenali dari isinya (bukan nama file).</span>
+                        </div>
+                        <div class="field">
+                            <label for="fin-note-empty">Catatan (opsional)</label>
+                            <input class="input" type="text" id="fin-note-empty" name="note" maxlength="200">
+                        </div>
+                    </div>
+                    <button class="btn btn--primary" type="submit">
+                        <?= icon('check', 15) ?> Unggah &amp; baca laporan
+                    </button>
+                </form>
+            </div>
+        </section>
+    <?php endif; ?>
+
     <?php if ($hasFinData): ?>
         <div class="kpi-grid" style="margin-bottom:18px;">
             <?php
@@ -607,37 +639,6 @@ $kindLabel = static function (?string $kind): string {
                 </table>
             </div>
         </section>
-
-        <?php if ($canFinPost && $isTikTok): ?>
-            <section class="panel" style="margin-top:18px;">
-                <div class="panel__head"><div>
-                    <div class="panel__title">Impor laporan keuangan <?= e($channelLabel) ?></div>
-                    <div class="panel__sub">Satu workbook berisi sheet Detail pesanan / Laporan / Riwayat penarikan / Penjelasan tentang biaya.
-                        Juga mendukung workbook gabungan beberapa periode.</div>
-                </div></div>
-                <div class="panel__body">
-                    <form method="post" action="<?= e(url($route)) ?>" enctype="multipart/form-data" class="stack" novalidate>
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="fin_upload">
-                        <div class="form-grid">
-                            <div class="field">
-                                <label for="fin-file">File ekspor keuangan <?= e($channelLabel) ?> (XLSX) <span class="text-danger">*</span></label>
-                                <input class="input" type="file" id="fin-file" name="finance_file"
-                                       accept=".xlsx,.csv" required>
-                                <span class="hint">Sheet dikenali dari isinya (bukan nama file). Tidak ada data yang disimpan sebelum konfirmasi.</span>
-                            </div>
-                            <div class="field">
-                                <label for="fin-note">Catatan (opsional)</label>
-                                <input class="input" type="text" id="fin-note" name="note" maxlength="200">
-                            </div>
-                        </div>
-                        <button class="btn btn--primary" type="submit">
-                            <?= icon('check', 15) ?> Unggah &amp; baca laporan
-                        </button>
-                    </form>
-                </div>
-            </section>
-        <?php endif; ?>
 
         <?php
         $fmtProfiles = $isTikTok ? marketplace_format_profiles_all($channel) : [];
